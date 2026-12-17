@@ -673,12 +673,22 @@ function exportAnomalyReport() { const data = getAnomalyData(); if (!data.length
 
 // ⭐ 銷售匯出：自動排版成最終格式 ⭐
 async function exportSalesReport(){
+  // 先問要匯出幾月份（標題與檔名會用這個月份，預設為本月）
+  const defaultMonth = new Date().getMonth() + 1;
+  const monthInput = prompt('要匯出幾月份的銷售明細？（輸入 1 到 12）', String(defaultMonth));
+  if (monthInput === null) return;
+  const monthWanted = parseInt(monthInput, 10);
+  if (!(monthWanted >= 1 && monthWanted <= 12)) { alert('月份請輸入 1 到 12'); return; }
+
   toast('正在抓取銷售資料...');
   try{
     const apiUrl = state.apiUrl || DEFAULT_API_URL;
-    const res  = await fetch(apiUrl, {method:'POST', body: JSON.stringify({action:'getSalesExport', token: state.auth.token})});
+    const res  = await fetch(apiUrl, {method:'POST', redirect:'follow', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({action:'getSalesExport', token: state.auth.token, month: monthWanted})});
     const data = await res.json();
-    if(!data.ok){ alert('抓取失敗：'+data.error); return; }
+    if(!data.ok){
+      if ((data.error || '').includes('登入已失效')) { handleSessionExpired(); return; }
+      alert('抓取失敗：'+data.error); return;
+    }
     
     const rows = data.sales;
     if (rows.length === 0) {
@@ -692,8 +702,8 @@ async function exportSalesReport(){
     // 2. 準備表頭 (捨棄治療師與空白欄，配合您的截圖格式)
     const header = ['日期', '姓名', '類別', '品項', '定價', '數量', '折扣', '售價', '備註'];
     
-    // 3. 準備固定 20 列的資料區塊 (不足 20 列用空白補齊)
-    const maxRows = 20;
+    // 3. 準備資料區塊 (至少 20 列，不足用空白補齊，超過則全部列出)
+    const maxRows = Math.max(20, rows.length); // 至少 20 列，超過時自動加長
     const dataBlock = [];
     for (let i = 0; i < maxRows; i++) {
       if (i < rows.length) {
